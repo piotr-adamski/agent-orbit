@@ -8,7 +8,7 @@
 - Native introspection libraries:
   - Debian / Ubuntu:
     ```bash
-    sudo apt-get install python3-gi python3-cairo gir1.2-gtk-3.0 gir1.2-dbusmenu-glib-0.4 librsvg2-common
+    sudo apt-get install python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 gir1.2-dbusmenu-glib-0.4 librsvg2-common
     ```
 - Any combination of the supported CLIs, already signed in:
   - **Codex CLI** (`codex login status`)

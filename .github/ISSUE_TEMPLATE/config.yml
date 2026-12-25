@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/piotr-adamski/agent-orbit/security/advisories/new
+    about: Do not disclose vulnerabilities, tokens, or private quota logs in public issues.
+  - name: Installation and troubleshooting
+    url: https://github.com/piotr-adamski/agent-orbit/blob/main/docs/installation.md
+    about: Supported desktop, dependencies, setup, and common issues.

@@ -1,0 +1,4 @@
+title = "Orbit secret scanning rules"
+
+[extend]
+useDefault = true

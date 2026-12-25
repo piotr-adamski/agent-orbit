@@ -1,0 +1,31 @@
+name: Bug report
+description: Report reproducible behavior with synthetic data.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach tokens, real `quotas.json`, CLI session logs, or account identifiers. Report vulnerabilities privately.
+  - type: input
+    id: version
+    attributes:
+      label: Orbit version or commit
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Distribution, GNOME Shell, Python, and CLI versions
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Use synthetic quota samples and explain expected versus actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Reviewed diagnostics
+      description: Remove local paths, account IDs, and private text before submitting.

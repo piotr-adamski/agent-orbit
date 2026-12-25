@@ -1,0 +1,15 @@
+[Unit]
+Description=Orbit — AI quota monitor
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+Type=dbus
+BusName=io.github.piotr_adamski.AgentOrbit
+ExecStart=/usr/bin/python3 %h/.local/share/agent-orbit/orbit.py --background
+Restart=on-failure
+RestartSec=12
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

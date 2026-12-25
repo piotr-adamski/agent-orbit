@@ -8,7 +8,7 @@
 - Native introspection libraries:
   - Debian / Ubuntu:
     ```bash
-    sudo apt-get install python3-gi python3-cairo gir1.2-gtk-3.0 gir1.2-dbusmenu-0.4 librsvg2-common
+    sudo apt-get install python3-gi python3-cairo gir1.2-gtk-3.0 gir1.2-dbusmenu-glib-0.4 librsvg2-common
     ```
 - Any combination of the supported CLIs, already signed in:
   - **Codex CLI** (`codex login status`)
@@ -31,6 +31,19 @@ installs `systemd/agent-orbit.service` into
 user daemon, and runs `systemctl --user enable --now agent-orbit.service`.
 
 Pass `--no-enable` if you want to copy files without starting the service.
+
+## Verify installation
+
+```bash
+systemctl --user status agent-orbit.service --no-pager
+journalctl --user -u agent-orbit.service -n 20 --no-pager
+```
+
+You should see `active (running)` with no Python tracebacks, and the Orbit
+badges should appear in the GNOME top bar within ~30 seconds.
+
+See [docs/configuration.md](configuration.md) for all environment variables,
+custom icon overrides, keyboard shortcuts, and state file locations.
 
 ## Language and binary overrides
 

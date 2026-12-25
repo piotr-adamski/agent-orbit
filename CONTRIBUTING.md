@@ -1,6 +1,7 @@
 # Contributing to Orbit
 
-Read [docs/architecture.md](docs/architecture.md), [docs/privacy.md](docs/privacy.md),
+Read [docs/architecture.md](docs/architecture.md), [docs/forecasting.md](docs/forecasting.md),
+[docs/privacy.md](docs/privacy.md), [docs/testing.md](docs/testing.md),
 and [docs/installation.md](docs/installation.md) before changing behavior.
 Keep public documentation, code comments, and issue reports in English. Small,
 focused pull requests are welcome.
@@ -39,4 +40,5 @@ git commit -s
 ```
 
 Never sign off on behalf of another contributor. CI runs with read-only
-permissions and no account credentials.
+permissions and no account credentials. Maintainer releases follow
+[docs/releasing.md](docs/releasing.md).

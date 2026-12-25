@@ -6,7 +6,11 @@
 A lightweight Linux GNOME desktop monitor and reset-day quota forecaster for
 **Codex**, **Claude Code**, and **Antigravity** CLIs.
 
-<img src="src/agent_orbit/assets/orbit.svg" alt="Orbit logo" width="64">
+<img src="src/agent_orbit/assets/orbit.svg" alt="Orbit logo" width="56">
+
+<img src="docs/preview.png" alt="Orbit dashboard and tray badges preview rendered with synthetic data" width="420">
+
+*Preview rendered with synthetic data (`ORBIT_LANG=en`).*
 
 Orbit queries your already signed-in local CLIs every 5 minutes without
 exporting tokens, renders color-coded weekly quota badges in the GNOME top bar
@@ -78,12 +82,27 @@ placing `<slug>.svg` or `<slug>.png` (`codex`, `claude`, or `antigravity`) in:
 ${XDG_CONFIG_HOME:-~/.config}/agent-orbit/icons/
 ```
 
+## Controls and colors
+
+- **Tray badge colors:** blue `>20%` left at reset, green `10–20%`, orange
+  `<10%`, red exhausted before reset (or currently `0%`).
+- **Window shortcuts:** `Esc` or `Ctrl+M` hides to the tray, `Ctrl+R` refreshes
+  all CLIs immediately.
+- **Layouts:** drag any card header to reorder tiles, or use the top-right grid
+  menu to switch between Vertical (1 column), 2 columns, and Horizontal (3
+  columns).
+
 ## Documentation
 
 - [Installation & troubleshooting](docs/installation.md)
-- [Architecture & forecast model](docs/architecture.md)
+- [Configuration & custom icons](docs/configuration.md)
+- [Reset-day forecasting model](docs/forecasting.md)
+- [Architecture](docs/architecture.md)
 - [Privacy & security boundaries](docs/privacy.md)
-- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+- [Testing & validation](docs/testing.md)
+- [Releasing](docs/releasing.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## License
 

@@ -16,3 +16,13 @@
   writes state under `${XDG_STATE_HOME:-~/.local/state}/agent-orbit` (`0700`
   directory, `0600` files) and ephemeral tray icons under
   `$XDG_RUNTIME_DIR/agent-orbit` (`0700`).
+
+## Data boundary summary
+
+| Source | What Orbit reads | Stored on disk? |
+| --- | --- | --- |
+| `codex app-server` | Remaining `%`, window length, reset timestamp | Numeric history only (`quotas.json`, `0600`) |
+| `claude /usage` (`tmux` safe mode) | Remaining `%`, window length, reset timestamp | Numeric history only (`quotas.json`, `0600`) |
+| `agy usage --json` | Remaining fraction, pool name, reset timestamp | Numeric history only (`quotas.json`, `0600`) |
+| Local Codex/Claude JSONL logs (Activity tab) | Timestamps and numeric token counters | RAM only; never persisted |
+| Prompts, replies, API keys, OAuth tokens | Never read | Never |

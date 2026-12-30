@@ -16,8 +16,8 @@
   and Antigravity (`agy usage --json`), with portable binary lookup via
   `resolve_bin()`.
 - `src/agent_orbit/monitor.py`: state persistence (21-day rolling history),
-  period matching, forecast engine (`pace()` / `forecast()`), and RAM-only
-  local token counter indexing (`Activity`).
+  period matching, forecast engine (`_pace_detail()` / `pace()` / `forecast()`
+  / `is_idle()`), and RAM-only local token counter indexing (`Activity`).
 - `src/agent_orbit/i18n.py`: English (default) and Polish string tables.
 
 ## Forecast model (`pace`)
@@ -32,17 +32,26 @@
    limit increase), Orbit starts a new burn-rate segment instead of dividing
    remaining usage across the entire prior week. Small jitter (`~0.2–1.5%`) is
    ignored.
-3. **Stabilization floor & empirical prior (`_prior_rate`):** during the early
-   portion of a period (`< 24h` weekly, `< 1h` 5-hour), raw extrapolation is
-   replaced by a stabilized rate anchored on `obs_at` (last observation time).
-   When earlier periods exist in the 21-day history and current consumption is
-   below the historical pace, Orbit blends smoothly from the prior rate toward
-   the current segment rate. Large real bursts (e.g., `50%` consumed in 2 hours)
-   still project exhaustion immediately.
-4. **Cross-window lockout (`resume_time` / `longer_blocker`):** if a sibling
-   limit in the same pool is exhausted, projected burn pauses until that sibling
-   resets. Conversely, a 5-hour window disabled because the weekly limit is at
-   `0%` displays as blocked rather than missing a reset time.
+3. **Stabilization floor, empirical prior & deadband (`_prior_rate`):** during
+   the early portion of a period (`< 24h` weekly, `< 1h` 5-hour; with an
+   extended `6h` weekly warmup while usage is `< 3%` to avoid 1% quantization
+   noise), raw extrapolation is replaced by a stabilized rate anchored on
+   `obs_at` (last observation time). When earlier complete segments exist in the
+   21-day history (`>= 48h` weekly / `>= 1h` 5-hour, ignoring flat `0%` tails
+   after exhaustion), the effective prior is capped at
+   `min(prior, raw_rate, 100 / period)` and blended smoothly toward the floor
+   rate as elapsed time approaches the floor. Large real bursts (e.g., `50%`
+   consumed in 2 hours) still project exhaustion immediately. Near-reset
+   exhaustion projections within the final `30m` (weekly) or `5m` (5-hour) are
+   treated as tight finishes (`orange`) instead of flickering `red`.
+4. **Cross-window lockout & idle detection (`resume_time` / `longer_blocker` / `is_idle`):**
+   if a sibling limit in the same pool is exhausted, projected burn pauses until
+   that sibling resets. Conversely, a 5-hour window disabled because the weekly
+   limit is at `0%` displays as blocked rather than missing a reset time. An
+   unused 5-hour window — either `left >= 99.9%` with `reset=None` or
+   `left >= 99.99%` with a drifting reset within `120s` of `now + 5h` — is
+   reported as inactive. Warmup vs. post-jump messages use the explicit `jumped`
+   flag returned by `_pace_detail()`.
 
 ## Color thresholds
 

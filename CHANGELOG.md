@@ -2,6 +2,25 @@
 
 All notable changes to Orbit are documented in this file.
 
+## Unreleased
+
+### Fixed
+- Reset-day forecast accuracy across Codex, Claude Code, and Antigravity:
+  - prevented inflated early-period projections by ignoring flat `0%` tails and
+    requiring longer prior segments (`48h` weekly, `1h` 5-hour) in `_prior_rate()`,
+    and capping effective priors at `min(prior, raw_rate, 100 / period)`;
+  - extended early weekly warmup to `6h` while usage is still `< 3%` to avoid
+    1% quantization false alarms;
+  - added near-reset exhaustion deadbands (`30m` weekly, `5m` 5-hour) to prevent
+    rounding noise from flickering between `orange` and `red`;
+  - switched warmup/jump messaging in `forecast()` and `panel.py` to use the
+    explicit `jumped` flag from `_pace_detail()` instead of `ideal < 95`.
+- Parsed explicit year and optional `at` in Claude Code `/usage` reset
+  timestamps (e.g. `Resets Jan 5, 2027, 10pm (Europe/Warsaw)`), avoiding
+  missing reset times across year boundaries and safely handling leap days.
+- Detected idle 5-hour sessions reporting `100%` remaining with a drifting
+  `now + 5h` reset timestamp (Antigravity Gemini) via `is_idle()`.
+
 ## 0.1.0 - 2026-12-25
 
 Initial open-source release of Orbit.

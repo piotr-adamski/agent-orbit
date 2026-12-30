@@ -6,8 +6,8 @@ import gi
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GdkPixbuf
 from i18n import group_label, tr
-from monitor import (CONFIG, DAY, WEEK, ROOT, forecast, latest, longer_blocker, pace, percent,
-                     date_label, series, valid, window, tone, reserve, resume_time)
+from monitor import (CONFIG, DAY, WEEK, ROOT, _pace_detail, forecast, is_idle, latest, longer_blocker,
+                     pace, percent, date_label, series, valid, window, tone, reserve, resume_time)
 
 BG = '#10141d'
 INK = '#f0f4fc'
@@ -116,7 +116,7 @@ class Canvas:
         self.dot(self.r - w - 11, y + 28, 6, color, .10)
 
     def bar(self, x, y, w, h, b, now, color):
-        ideal = pace(b, now)[0]
+        ideal = None if is_idle(b, now) else pace(b, now)[0]
         left = b['left']
         if not left:
             color = TINT['red']
@@ -144,7 +144,7 @@ class Canvas:
         self.text(49, y, msg, 13.4 if large else 12.8, color, True, limit=self.r - 50)
 
     def projection(self, b, now, y, height):
-        ideal, projected, end = pace(b, now, self.rows, self.history)
+        ideal, projected, end, jumped = _pace_detail(b, now, self.rows, self.history)
         color = TINT[tone(projected, end)]
         reset = b['reset']
         label = group_label(b['group']) or tr('summary_now')
@@ -158,7 +158,7 @@ class Canvas:
         elif projected is not None:
             summary = tr('summary_left_at_reset', val=reserve(projected))
         elif ideal is not None:
-            summary = tr('summary_limit_changed' if ideal < 95 else 'summary_period_start')
+            summary = tr('summary_limit_changed' if jumped else 'summary_period_start')
         else:
             summary = tr('summary_no_forecast')
         self.text(self.r, y + 18, summary, 15, color, True, 1, self.r - offset - 70)
@@ -230,10 +230,10 @@ class Canvas:
         self.bar(149, y + 7, self.r - 149 - 160, 7, b, now, SUB if blocker else color)
         if blocker:
             reset = tr('compact_blocked')
+        elif is_idle(b, now):
+            reset = tr('compact_inactive')
         elif b['reset']:
             reset = tr('chart_reset', when=date_label(b['reset']))
-        elif b['left'] >= 99.9:
-            reset = tr('compact_inactive')
         else:
             reset = tr('compact_no_reset')
         self.text(self.r, y + 15, reset, 12.5, INK, True, 1, 152)

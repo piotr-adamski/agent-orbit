@@ -90,21 +90,23 @@ def antigravity():
 
 
 def reset_time(line, now):
-    match = re.search(r'Resets\s+(?:(\w{3})\s+(\d{1,2}),?\s+)?(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*\(([^)]+)\)', line, re.I)
+    match = re.search(r'Resets\s+(?:(\w{3})\s+(\d{1,2})(?:,?\s+(\d{4}))?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*\(([^)]+)\)', line, re.I)
     if not match:
         return None
-    month, day, hour, minute, half, zone = match.groups()
+    month, day, year, hour, minute, half, zone = match.groups()
     zone = ZoneInfo(zone)
     today = datetime.fromtimestamp(now, zone)
     hour = int(hour) if not half else int(hour) % 12 + (12 if half.lower() == 'pm' else 0)
-    target = today.replace(hour=hour, minute=int(minute or 0), second=0, microsecond=0)
     if month:
         n = 'jan feb mar apr may jun jul aug sep oct nov dec'.split().index(month.lower()) + 1
-        target = target.replace(year=today.year + int(n < today.month), month=n, day=int(day))
-        if (target - today).days > 180:
+        yr = int(year) if year else today.year + int(n < today.month)
+        target = datetime(yr, n, int(day), hour, int(minute or 0), tzinfo=zone)
+        if not year and (target - today).days > 180:
             target = target.replace(year=target.year - 1)
-    elif target < today - timedelta(minutes=1):
-        target += timedelta(days=1)
+    else:
+        target = today.replace(hour=hour, minute=int(minute or 0), second=0, microsecond=0)
+        if target < today - timedelta(minutes=1):
+            target += timedelta(days=1)
     return target.timestamp()
 
 

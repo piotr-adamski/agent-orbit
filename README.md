@@ -23,17 +23,23 @@ exporting tokens, renders color-coded weekly quota badges in the GNOME top bar
   (`agy usage --json`).
 - **Accurate reset-day forecasting:**
   - Uses a 24-hour stabilization floor for weekly windows (1 hour for 5-hour
-    windows) so a single heavy session right after a reset does not trigger a
-    false exhaustion alarm.
+    windows) plus a 6-hour early weekly warmup while usage is under 3% so a
+    single session or 1% quantization step right after a reset does not trigger
+    a false exhaustion alarm.
   - Retains 21 days of local history to estimate an empirical prior burn rate
-    during the first day of a new period.
+    from complete prior segments (`>= 48h` weekly / `>= 1h` 5-hour, ignoring
+    flat `0%` tails), capped at `min(prior, raw_rate, 100 / period)` so past
+    bursts never inflate a calm new period.
   - Detects mid-period quota jumps (`>= 5 p.p.` increase or `>= 8 p.p.` above
     running minimum) and resets the burn-rate segment while ignoring small
-    measurement noise.
-  - Tolerates reset-timestamp jitter (`±180s` weekly / `±90s` 5h) and minor
-    clock skew/DST shifts.
+    measurement noise, using an explicit `jumped` flag in status labels.
+  - Adds near-reset exhaustion deadbands (`30m` weekly / `5m` 5-hour),
+    tolerates reset-timestamp jitter (`±180s` weekly / `±90s` 5h) and minor
+    clock skew/DST shifts, and parses explicit-year / `at` Claude Code resets
+    safely across year boundaries and leap days.
   - Accounts for pauses when another limit in the same pool is exhausted and
-    clearly distinguishes blocked and idle 5-hour sessions.
+    clearly distinguishes blocked and idle 5-hour sessions (including drifting
+    `now + 5h` resets at `100%` remaining).
 - **GNOME top-bar widget & panel:** color-coded PNG badges (`>20%` blue,
   `10–20%` green, `<10%` orange, exhausted before reset red), drag-to-reorder
   cards, 1/2/3-column layouts, calendar-midnight grid lines on multi-day charts,

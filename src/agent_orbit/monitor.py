@@ -102,6 +102,13 @@ def longer_blocker(b, siblings):
                  and r['period'] > b['period'] and not r['left']), None)
 
 
+def is_idle(b, now):
+    if not b['reset'] and b['left'] >= 99.9:
+        return True
+    return bool(b['period'] == SESSION and b['reset'] and b['left'] >= 99.99
+                and b['reset'] - now >= b['period'] - 120)
+
+
 def _bucket_points(history, group, period, now):
     pts = {}
     for sample in history:
@@ -138,6 +145,7 @@ def _prior_rate(pts, reset, period):
     cur = []
     cur_r = None
     min_left = None
+    exhausted = False
     for t, l, r in pts:
         if not r or same_period(r, reset, period):
             continue
@@ -145,14 +153,19 @@ def _prior_rate(pts, reset, period):
             segs.append(cur)
             cur = []
             min_left = None
+            exhausted = False
+        if exhausted:
+            continue
         cur.append((t, l))
         cur_r = r
         min_left = l if min_left is None else min(min_left, l)
+        if l <= 0:
+            exhausted = True
     if cur:
         segs.append(cur)
     used_sum = 0.0
     dt_sum = 0.0
-    min_seg = 12 * 3600 if period == WEEK else 1800
+    min_seg = 2 * DAY if period == WEEK else 3600
     for seg in segs:
         if len(seg) < 2:
             continue
@@ -161,7 +174,7 @@ def _prior_rate(pts, reset, period):
         if dt >= min_seg and used > 0:
             used_sum += used
             dt_sum += dt
-    if dt_sum >= (DAY if period == WEEK else 3600):
+    if dt_sum >= (2 * DAY if period == WEEK else 3600):
         return used_sum / dt_sum
     return None
 
@@ -171,18 +184,18 @@ def resume_time(b, now, siblings):
                         and r['period'] != b['period'] and not r['left'] and r['reset']])
 
 
-def pace(b, now, siblings=(), history=()):
-    """Return ideal remaining %, projected remaining %, and time of exhaustion."""
+def _pace_detail(b, now, siblings=(), history=()):
+    """Return ideal remaining %, projected remaining %, exhaustion time, and jump flag."""
     reset, length, left = b['reset'], b['period'], b['left']
     skew = 7200 if length == WEEK else 600
     if not reset or reset <= now or now < reset - length - skew:
-        return None, None, None
+        return None, None, None, False
     start = reset - length
     elapsed_s = max(0.0, now - start)
     elapsed = min(1.0, elapsed_s / length)
     ideal = 100.0 * (1.0 - elapsed)
     if not left:
-        return ideal, 0, now
+        return ideal, 0, now, False
     if history:
         pts = _bucket_points(history, b['group'], length, now)
         seg, jumped = _clean_segment(pts, reset, length)
@@ -202,31 +215,44 @@ def pace(b, now, siblings=(), history=()):
         seg_used = max(0.0, 100.0 - left)
     warmup = (3600 if jumped else 7200) if length == WEEK else 900
     if seg_dt < warmup and seg_used < 10.0:
-        return ideal, None, None
+        return ideal, None, None, jumped
+    if length == WEEK and not jumped and seg_dt < 6 * 3600 and seg_used < 3.0:
+        return ideal, None, None, jumped
     floor_dt = DAY if length == WEEK else 3600
     if jumped:
         floor_dt = min(floor_dt, max(seg_dt, reset - seg_t0))
     if seg_dt < floor_dt:
-        min_rate = seg_used / floor_dt
+        floor_rate = seg_used / floor_dt
+        raw_rate = seg_used / seg_dt if seg_dt > 0 else 0.0
         prior = _prior_rate(pts, reset, length) if (pts and not jumped) else None
-        if prior is not None and seg_used > 0 and min_rate < prior:
-            f = seg_dt / floor_dt
-            rate = (1.0 - f) * prior + f * min_rate
+        if prior is not None and seg_used > 0:
+            eff_prior = min(prior, raw_rate, 100.0 / length)
+            if floor_rate < eff_prior:
+                f = seg_dt / floor_dt
+                rate = (1.0 - f) * eff_prior + f * floor_rate
+            else:
+                rate = floor_rate
         else:
-            rate = min_rate
+            rate = floor_rate
     else:
         rate = seg_used / seg_dt
     resume = resume_time(b, now, siblings)
     remaining = max(0.0, reset - resume)
     if rate <= 0:
-        return ideal, left, None
+        return ideal, left, None, jumped
     projected = round(left - rate * remaining, 8)
     if projected < 0:
         end = min(reset, max(now, resume + left / rate))
-        if end >= reset:
-            return ideal, 0, None
-        return ideal, 0, end
-    return ideal, projected, None
+        margin = 1800 if length == WEEK else 300
+        if end >= reset - margin:
+            return ideal, 0, None, jumped
+        return ideal, 0, end, jumped
+    return ideal, projected, None, jumped
+
+
+def pace(b, now, siblings=(), history=()):
+    """Return ideal remaining %, projected remaining %, and time of exhaustion."""
+    return _pace_detail(b, now, siblings, history)[:3]
 
 
 def tone(projected, end):
@@ -257,7 +283,7 @@ def reserve(n):
 
 
 def forecast(b, now, siblings=(), history=()):
-    ideal, projected, end = pace(b, now, siblings, history)
+    ideal, projected, end, jumped = _pace_detail(b, now, siblings, history)
     if b['reset'] and b['reset'] <= now:
         return tr('awaiting_new_period'), 'muted'
     if b['left'] == 0:
@@ -271,7 +297,7 @@ def forecast(b, now, siblings=(), history=()):
         if blocker['reset'] and blocker['reset'] > now:
             return f"{base}  ·  {tr('returns_in', dur=duration(blocker['reset'] - now))}", 'muted'
         return base, 'muted'
-    if not b['reset'] and b['left'] >= 99.9:
+    if is_idle(b, now):
         return tr('session_inactive'), 'muted'
     if ideal is None:
         return tr('no_reset_for_pace'), 'muted'
@@ -281,7 +307,7 @@ def forecast(b, now, siblings=(), history=()):
     else:
         delta = tr('gap_ahead' if gap > 0 else 'gap_behind', n=f'{abs(gap):.0f}')
     if projected is None:
-        return f"{delta}  ·  {tr('limit_changed' if ideal < 95 else 'period_start')}", 'muted'
+        return f"{delta}  ·  {tr('limit_changed' if jumped else 'period_start')}", 'muted'
     if end:
         return f"{delta}  ·  {tr('runs_out_at', when=date_label(end))}", 'red'
     return f"{delta}  ·  {tr('left_at_reset', val=reserve(projected))}", tone(projected, end)

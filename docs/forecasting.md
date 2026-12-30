@@ -39,33 +39,51 @@ in `src/agent_orbit/monitor.py`.
 4. **Warmup window:**
    Before projecting a final value, Orbit waits briefly unless consumption is
    already significant (`seg_used >= 10%`):
-   - Weekly (new period): `2 hours` (`7200s`)
+   - Weekly (new period): `2 hours` (`7200s`), or `6 hours` (`21600s`) while
+     cumulative usage is still `< 3%` (avoids 1% quantization noise)
    - Weekly (after mid-period jump): `1 hour` (`3600s`)
    - 5-hour session: `15 minutes` (`900s`)
+
+   `forecast()` and `panel.py` use the explicit `jumped` flag from
+   `_pace_detail()` rather than guessing from `ideal < 95` when reporting
+   **limit changed** vs **start of period**.
 
 5. **Stabilization floor & empirical prior (`_prior_rate`):**
    Orbit keeps up to `21 days` of local history. When a segment is younger than
    the stabilization floor (`24h` for weekly, `1h` for 5-hour; capped at
    remaining window length after a mid-period jump):
-   - Minimum floor rate: `min_rate = seg_used / floor_dt`.
-   - If prior complete segments exist (`>= 12h` each and `>= 24h` total for
-     weekly; `>= 30m` each and `>= 1h` total for 5-hour), Orbit computes the
-     historical average `prior`.
-   - When `not jumped`, `seg_used > 0`, and `min_rate < prior`, Orbit blends
-     smoothly from `prior` toward `min_rate` using `f = seg_dt / floor_dt`:
-     `rate = (1 - f) * prior + f * min_rate`.
+   - Minimum floor rate: `floor_rate = seg_used / floor_dt`.
+   - Raw segment rate: `raw_rate = seg_used / seg_dt`.
+   - If prior complete segments exist (`>= 48h` each and `>= 48h` total for
+     weekly; `>= 1h` each and `>= 1h` total for 5-hour), Orbit computes the
+     historical average `prior`, excluding flat `0%` tails after quota
+     exhaustion inside each segment.
+   - When `not jumped` and `seg_used > 0`, the effective prior is capped so
+     historical bursts never override a calm new period:
+     `eff_prior = min(prior, raw_rate, 100 / period)`.
+   - If `floor_rate < eff_prior`, Orbit blends smoothly from `eff_prior` toward
+     `floor_rate` using `f = seg_dt / floor_dt`:
+     `rate = (1 - f) * eff_prior + f * floor_rate`.
+   - Otherwise `rate = floor_rate`.
    - After the stabilization floor, `rate = seg_used / seg_dt`.
 
    A heavy burst (for example consuming `50%` in 2 hours) still exceeds the
    floor rate and immediately projects exhaustion before reset.
 
-6. **Cross-window lockout (`resume_time` and `longer_blocker`):**
+6. **Near-reset exhaustion deadband:**
+   When projected usage crosses `0%` only within the final `30 minutes` of a
+   weekly window or `5 minutes` of a 5-hour window, Orbit treats it as a tight
+   finish (`orange`, `0%`) instead of flickering to a `red` early-exhaustion
+   alarm due to small provider rounding noise.
+
+7. **Cross-window lockout & idle sessions (`resume_time`, `longer_blocker`, `is_idle`):**
    If another window in the same pool is exhausted (`left == 0`) with a future
    reset timestamp, burn is assumed paused until that sibling resets. When a
    longer window is exhausted (for example a weekly pool at `0%`), its 5-hour
    sibling displays **Blocked by 7 days limit** instead of a missing reset time.
-   An unused 5-hour session (`left >= 99.9%`, `reset=None`) displays **Session
-   inactive · full limit**.
+   An unused 5-hour session — either `left >= 99.9%` with `reset=None` or
+   `left >= 99.99%` with a drifting reset within `120s` of `now + 5h` — displays
+   **Session inactive · full limit**.
 
 ## Color thresholds
 

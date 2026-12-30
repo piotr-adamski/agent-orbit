@@ -13,12 +13,14 @@ This script does **not** start the desktop service, touch
 
 1. **Shell syntax check:** `bash -n scripts/*.sh`.
 2. **Bytecode compilation:** `python3 -m py_compile src/agent_orbit/*.py tests/*.py`.
-3. **Unit tests (`tests/test_orbit.py`):** 14 tests covering color thresholds,
+3. **Unit tests (`tests/test_orbit.py`):** 18 tests covering color thresholds,
    baseline pace math, cross-window lockouts, early-period diurnal
-   stabilization, mid-period quota jumps vs. noise, reset jitter and clock skew,
-   blocked/idle 5-hour buckets, Claude header and year-rollover parsing,
-   Antigravity fraction clamping, expiry/series isolation, EN/PL localization,
-   and `resolve_bin()` overrides.
+   stabilization, capped empirical prior & `6h`/`<3%` early weekly warmup,
+   near-reset exhaustion deadband (`30m` weekly / `5m` 5-hour), mid-period quota
+   jumps vs. noise, reset jitter and clock skew, blocked/idle 5-hour buckets
+   (including drifting `now + 5h` resets), Claude header, explicit-year/`at`,
+   and year-rollover parsing, Antigravity fraction clamping, expiry/series
+   isolation, EN/PL localization, and `resolve_bin()` overrides.
 4. **Offscreen Cairo render:** validates all bundled SVG icons load through
    `GdkPixbuf`/librsvg and renders both `Canvas.dashboard` and `Canvas.activity`
    on synthetic data in English and Polish.

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 from i18n import set_lang
-from monitor import CODES, DAY, pace, forecast, valid, series, tone, weekly_badges
+from monitor import CODES, DAY, _prior_rate, is_idle, pace, forecast, valid, series, tone, weekly_badges
 from providers import WEEK, SESSION, Unavailable, antigravity_rows, bucket, claude_rows, reset_time, resolve_bin
 
 
@@ -250,3 +250,100 @@ class Quotas(unittest.TestCase):
             with mock.patch.dict(os.environ, {'ORBIT_CODEX_BIN': str(Path(tmp) / 'missing-cli')}):
                 with self.assertRaises(Unavailable):
                     resolve_bin('codex', 'ORBIT_CODEX_BIN')
+
+    def test_early_period_small_usage_and_heavy_prior_no_false_alarm(self):
+        now = 2000000
+        # Codex-like 1% used in 2.4h -> warmup (start of period), not limit changed or red
+        early_reset = now + WEEK - int(2.4 * 3600)
+        early_row = bucket('', WEEK, 99, early_reset)
+        msg, tn = forecast(early_row, now, [early_row])
+        self.assertIsNone(pace(early_row, now, [early_row])[1])
+        self.assertIn('start of period', msg)
+        self.assertNotIn('limit changed', msg)
+        self.assertEqual(tn, 'muted')
+
+        # Heavy prior history: 2-day 40% segment + short 1-day 34% burst + 0% plateau tail
+        prev_r1 = now - 8 * DAY
+        prev_r2 = now - 4 * DAY
+        prev_r3 = now - DAY
+        history = [
+            {'at': prev_r1 - 4 * DAY, 'rows': [bucket('', WEEK, 100, prev_r1)]},
+            {'at': prev_r1 - 2 * DAY, 'rows': [bucket('', WEEK, 0, prev_r1)]},
+            {'at': prev_r1 - 100, 'rows': [bucket('', WEEK, 0, prev_r1)]},
+            {'at': prev_r2 - 3 * DAY, 'rows': [bucket('', WEEK, 100, prev_r2)]},
+            {'at': prev_r2 - DAY, 'rows': [bucket('', WEEK, 60, prev_r2)]},
+            {'at': prev_r3 - DAY, 'rows': [bucket('', WEEK, 100, prev_r3)]},
+            {'at': prev_r3 - 100, 'rows': [bucket('', WEEK, 66, prev_r3)]},
+        ]
+        # 1-day segment is excluded (<48h), and 0% plateau tail is excluded from dt
+        pts = [(h['at'], h['rows'][0]['left'], h['rows'][0]['reset']) for h in history]
+        prior = _prior_rate(pts, now + WEEK, WEEK)
+        self.assertIsNotNone(prior)
+        self.assertAlmostEqual(prior * DAY, (100.0 + 40.0) / 4.0, places=3)
+
+        # 1% used in 6h with heavy prior -> blue >50%
+        r6 = now + WEEK - 6 * 3600
+        row6 = bucket('', WEEK, 99, r6)
+        _, proj6, end6 = pace(row6, now, [row6], history + [{'at': now, 'rows': [row6]}])
+        self.assertIsNone(end6)
+        self.assertIsNotNone(proj6)
+        self.assertGreater(proj6, 50)
+        self.assertEqual(tone(proj6, end6), 'blue')
+
+        # Claude-like 4% used in 13.4h with heavy prior -> blue >40%
+        r13 = now + WEEK - int(13.4 * 3600)
+        row13 = bucket('', WEEK, 96, r13)
+        _, proj13, end13 = pace(row13, now, [row13], history + [{'at': now, 'rows': [row13]}])
+        self.assertIsNone(end13)
+        self.assertIsNotNone(proj13)
+        self.assertGreater(proj13, 40)
+        self.assertEqual(tone(proj13, end13), 'blue')
+
+        # Real burst: 20% used in 12h -> red exhaustion before reset
+        r_burst = now + WEEK - 12 * 3600
+        row_burst = bucket('', WEEK, 80, r_burst)
+        _, proj_b, end_b = pace(row_burst, now, [row_burst], history + [{'at': now, 'rows': [row_burst]}])
+        self.assertEqual(proj_b, 0)
+        self.assertIsNotNone(end_b)
+        self.assertEqual(tone(proj_b, end_b), 'red')
+
+    def test_near_reset_exhaustion_deadband(self):
+        now = 2000000
+        # Weekly: 1% left, 2h remaining -> raw exhaustion ~19 min before reset (<30 min deadband)
+        weekly = bucket('', WEEK, 1.0, now + 2 * 3600)
+        _, proj_w, end_w = pace(weekly, now)
+        self.assertEqual(proj_w, 0)
+        self.assertIsNone(end_w)
+        self.assertEqual(tone(proj_w, end_w), 'orange')
+        # Session 5h: 2% left, 10m remaining -> raw exhaustion ~4 min before reset (<5 min deadband)
+        session = bucket('', SESSION, 2.0, now + 600)
+        _, proj_s, end_s = pace(session, now)
+        self.assertEqual(proj_s, 0)
+        self.assertIsNone(end_s)
+        self.assertEqual(tone(proj_s, end_s), 'orange')
+
+    def test_reset_time_with_explicit_year_and_at(self):
+        zone = ZoneInfo('Europe/Warsaw')
+        now = datetime(2026, 12, 30, 11, 20, tzinfo=zone).timestamp()
+        self.assertEqual(
+            reset_time('Resets Jan 5, 2027, 10pm (Europe/Warsaw) · day 1 of 7', now),
+            datetime(2027, 1, 5, 22, 0, tzinfo=zone).timestamp(),
+        )
+        self.assertEqual(
+            reset_time('Resets Jan 5, 2027 at 10pm (Europe/Warsaw)', now),
+            datetime(2027, 1, 5, 22, 0, tzinfo=zone).timestamp(),
+        )
+        self.assertEqual(
+            reset_time('Resets Feb 29, 2028, 10am (Europe/Warsaw)', now),
+            datetime(2028, 2, 29, 10, 0, tzinfo=zone).timestamp(),
+        )
+
+    def test_idle_drifting_five_hour_session(self):
+        now = 2000000
+        idle_row = bucket('Gemini', SESSION, 100.0, now + SESSION - 5)
+        self.assertTrue(is_idle(idle_row, now))
+        msg, tn = forecast(idle_row, now)
+        self.assertIn('Session inactive', msg)
+        self.assertEqual(tn, 'muted')
+        active_row = bucket('Gemini', SESSION, 99.93, now + SESSION - 120)
+        self.assertFalse(is_idle(active_row, now))
